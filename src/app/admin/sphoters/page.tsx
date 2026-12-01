@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
-import { Aperture, Search, CheckCircle2, Clock } from "lucide-react";
+import { Aperture, Search, CheckCircle2, Clock, ExternalLink } from "lucide-react";
 
 interface SphoterRow {
   id: string;
@@ -28,10 +28,11 @@ export default function AdminSphoters() {
     if (!supabase) return;
     setLoading(true);
     try {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("photographer_profiles")
         .select("id, is_approved, base_price, categories, instagram, public_code, created_at, profiles:id(full_name, avatar_url)")
         .order("created_at", { ascending: false });
+      if (error) console.error("admin sphoters query error:", error);
       setSphoters((data || []) as unknown as SphoterRow[]);
     } catch (err) {
       console.error("admin sphoters load:", err);
@@ -155,7 +156,21 @@ export default function AdminSphoters() {
                   </div>
                 )}
               </div>
-              <div className="shrink-0">
+              <div className="shrink-0 flex flex-col items-end justify-between self-stretch gap-2">
+                {s.is_approved ? (
+                  <a
+                    href={`/p/${s.public_code || s.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Open live profile"
+                    aria-label={`Open ${s.profiles?.full_name || "sphoter"} live profile`}
+                    className="p-1.5 rounded-lg text-gray-400 hover:text-foreground dark:text-zinc-500 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors"
+                  >
+                    <ExternalLink size={15} />
+                  </a>
+                ) : (
+                  <span />
+                )}
                 {s.is_approved ? (
                   <span className="flex items-center gap-1 px-2.5 py-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 rounded-full text-[10px] font-black">
                     <CheckCircle2 size={11} /> Live
