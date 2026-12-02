@@ -154,15 +154,34 @@ END;
 $$;
 
 -- Owners may create their own photographer_profiles row (recovery path when the
--- signup trigger didn't fire) — but never pre-approved or with an identity code.
+-- signup trigger didn't fire) — requires photographer role, never pre-approved.
 DROP POLICY IF EXISTS "Allow photographers to insert own profile" ON public.photographer_profiles;
 CREATE POLICY "Allow photographers to insert own profile" ON public.photographer_profiles
   FOR INSERT WITH CHECK (
     auth.uid() = id
+    AND public.current_user_role() = 'photographer'
     AND is_approved IS NOT TRUE
     AND approved_at IS NULL
-    AND public_code IS NULL
   );
+
+-- Auto-assign sequential public_code on insert and prevent non-admin spoofing.
+CREATE SEQUENCE IF NOT EXISTS public.photographer_code_seq START 1024;
+CREATE OR REPLACE FUNCTION public.assign_photographer_code()
+RETURNS trigger LANGUAGE plpgsql SET search_path = public AS $$
+BEGIN
+  IF auth.uid() IS NOT NULL AND NOT public.is_admin() THEN
+    NEW.public_code := 'S0' || nextval('public.photographer_code_seq');
+  ELSIF NEW.public_code IS NULL OR NEW.public_code = '' THEN
+    NEW.public_code := 'S0' || nextval('public.photographer_code_seq');
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_assign_photographer_code ON public.photographer_profiles;
+CREATE TRIGGER trg_assign_photographer_code
+  BEFORE INSERT ON public.photographer_profiles
+  FOR EACH ROW EXECUTE FUNCTION public.assign_photographer_code();
 
 DROP POLICY IF EXISTS "Allow photographers to update own profile" ON public.photographer_profiles;
 CREATE POLICY "Allow photographers to update own profile" ON public.photographer_profiles
@@ -196,7 +215,8 @@ CREATE POLICY "Allow public read for availability slots" ON public.availability_
   FOR SELECT USING (true);
 DROP POLICY IF EXISTS "Allow photographers to manage own slots" ON public.availability_slots;
 CREATE POLICY "Allow photographers to manage own slots" ON public.availability_slots
-  FOR ALL USING (auth.uid() = photographer_id);
+  FOR ALL USING (auth.uid() = photographer_id)
+  WITH CHECK (auth.uid() = photographer_id);
 DROP POLICY IF EXISTS "Allow admins to manage all slots" ON public.availability_slots;
 CREATE POLICY "Allow admins to manage all slots" ON public.availability_slots
   FOR ALL USING (public.is_admin());
@@ -322,9 +342,9 @@ CREATE TRIGGER trg_bookings_touch BEFORE UPDATE ON public.bookings
 DROP POLICY IF EXISTS "Allow users to view their own bookings" ON public.bookings;
 CREATE POLICY "Allow users to view their own bookings" ON public.bookings
   FOR SELECT USING (auth.uid() = client_id OR auth.uid() = photographer_id OR public.is_admin());
+-- All bookings go through /api/booking/create (service-role), preventing
+-- clients from directly inserting fake status='completed' rows.
 DROP POLICY IF EXISTS "Allow clients to create bookings" ON public.bookings;
-CREATE POLICY "Allow clients to create bookings" ON public.bookings
-  FOR INSERT WITH CHECK (auth.uid() = client_id);
 -- All legitimate status/fee changes go through service-role API routes
 -- (booking/update-status, cancel-request, refund, mock-pay, webhooks), which
 -- bypass RLS. No participant UPDATE policy on purpose — browsers must not be
@@ -392,6 +412,7 @@ DROP POLICY IF EXISTS "Allow booking participants to insert messages" ON public.
 CREATE POLICY "Allow booking participants to insert messages" ON public.messages
   FOR INSERT WITH CHECK (
     auth.uid() = sender_id AND
+    kind = 'user' AND
     EXISTS (SELECT 1 FROM public.bookings b WHERE b.id = booking_id
             AND (auth.uid() = b.client_id OR auth.uid() = b.photographer_id))
   );

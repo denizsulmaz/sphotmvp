@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useLanguage } from "@/context/LanguageContext";
 import { CATEGORIES } from "@/lib/types";
+import { toFriendlyError } from "@/lib/friendlyError";
 import { Lock, Mail, User, AlertCircle, Eye, EyeOff, MapPin, DollarSign, ExternalLink, Instagram, Shield, Award, Camera } from "lucide-react";
 import Link from "next/link";
 
@@ -154,14 +155,26 @@ export default function PhotographerAuthPage() {
               .from("avatars")
               .upload(filePath, avatarFile, { upsert: true });
             if (uploadErr) {
-              setError(`Your account was created, but your profile picture failed to upload: ${uploadErr.message}. Please sign in and add it from your profile page.`);
+              setError(
+                toFriendlyError(
+                  uploadErr,
+                  "Your account was created, but your profile picture could not be uploaded. Please sign in and add it from your profile page.",
+                  "photographer_signup_avatar_upload"
+                )
+              );
               return;
             }
             const { data: { publicUrl } } = supabase.storage.from("avatars").getPublicUrl(filePath);
             avatarUrl = publicUrl;
             const { error: avatarErr } = await supabase.from("profiles").update({ avatar_url: avatarUrl }).eq("id", data.user.id);
             if (avatarErr) {
-              setError(`Your account was created, but your profile picture could not be saved: ${avatarErr.message}. Please sign in and add it from your profile page.`);
+              setError(
+                toFriendlyError(
+                  avatarErr,
+                  "Your account was created, but your profile picture could not be saved. Please sign in and add it from your profile page.",
+                  "photographer_signup_avatar_save"
+                )
+              );
               return;
             }
           }
@@ -194,7 +207,13 @@ export default function PhotographerAuthPage() {
 
           if (profileError) {
             console.error("Failed to save detailed application fields:", profileError);
-            setError(`Your account was created, but we could not save your application details: ${profileError.message}. Please sign in and complete your profile.`);
+            setError(
+              toFriendlyError(
+                profileError,
+                "Your account was created, but we could not save your application details right now. Please sign in and complete your profile.",
+                "photographer_signup_profile"
+              )
+            );
             return;
           }
 

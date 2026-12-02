@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { CATEGORIES } from "@/lib/types";
+import { toFriendlyError } from "@/lib/friendlyError";
 import { Save, AlertCircle, Camera, Check, Upload, Trash2, Globe, MapPin, X } from "lucide-react";
 import { useToast } from "@/components/Toast";
 
@@ -151,8 +152,9 @@ export default function ProfileBuilder() {
       await refreshProfile();
     } catch (err: any) {
       console.error("Avatar upload failed:", err);
-      setError(err.message || "Failed to upload avatar.");
-      showToast(err.message || "Failed to upload avatar.", "error");
+      const msg = toFriendlyError(err, "Failed to upload avatar. Please try again.", "photographer_avatar_upload");
+      setError(msg);
+      showToast(msg, "error");
     } finally {
       setUploadingAvatar(false);
     }
@@ -178,8 +180,9 @@ export default function ProfileBuilder() {
       await refreshProfile();
     } catch (err: any) {
       console.error("Avatar removal failed:", err);
-      setError(err.message || "Failed to remove avatar.");
-      showToast(err.message || "Failed to remove avatar.", "error");
+      const msg = toFriendlyError(err, "Failed to remove avatar. Please try again.", "photographer_avatar_remove");
+      setError(msg);
+      showToast(msg, "error");
     } finally {
       setUploadingAvatar(false);
     }
@@ -230,7 +233,7 @@ export default function ProfileBuilder() {
       setTimeout(() => setSuccess(false), 3000);
     } catch (err: any) {
       console.error("Error updating profile:", err);
-      setError(err.message || "Failed to update profile.");
+      setError(toFriendlyError(err, "Failed to update profile. Please try again.", "photographer_profile_save"));
     } finally {
       setSaveLoading(false);
     }

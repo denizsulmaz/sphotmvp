@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { CATEGORIES } from "@/lib/types";
+import { toFriendlyError } from "@/lib/friendlyError";
 import { Camera, MapPin, Upload, Trash2, Check, ChevronRight, ChevronLeft } from "lucide-react";
 
 const STEPS = ["Profile", "Service Details", "Portfolio"];
@@ -65,6 +66,22 @@ export default function PhotographerOnboarding() {
         router.replace("/photographer/profile");
         return;
       }
+
+      // Recover any portfolio photos already uploaded in an earlier attempt
+      // (e.g. if saving failed after storage upload) so the user needn't re-upload.
+      const { data: storedFiles } = await supabase.storage
+        .from("portfolios")
+        .list(user.id, { limit: 12, sortBy: { column: "created_at", order: "asc" } });
+      if (storedFiles?.length) {
+        const recovered = storedFiles
+          .filter((f) => f.name && !f.name.startsWith("."))
+          .slice(0, 12)
+          .map((f) => supabase!.storage.from("portfolios").getPublicUrl(`${user.id}/${f.name}`).data.publicUrl);
+        if (recovered.length > 0) {
+          setPortfolioUrls((prev) => (prev.length > 0 ? prev : recovered));
+        }
+      }
+
       setChecking(false);
     };
     check();
@@ -138,23 +155,33 @@ export default function PhotographerOnboarding() {
         }
       }
 
-      // Save profile (upsert: the row may be missing if the signup trigger didn't fire)
-      const { error: profileErr } = await supabase
+      // Save profile: update existing row created by signup trigger first; only
+      // fall back to insert if the row is missing (avoids INSERT RLS + trigger clash).
+      const profilePayload = {
+        bio,
+        base_price: Number(basePrice),
+        locations: selectedLocations,
+        categories: selectedCategories,
+        languages: selectedLanguages,
+        response_speed: responseSpeed,
+        delivery_time: deliveryTime,
+        portfolio_urls: portfolioUrls,
+        timezone,
+      };
+      const { data: updatedRows, error: updateErr } = await supabase
         .from("photographer_profiles")
-        .upsert({
-          id: user.id,
-          bio,
-          base_price: Number(basePrice),
-          locations: selectedLocations,
-          categories: selectedCategories,
-          languages: selectedLanguages,
-          response_speed: responseSpeed,
-          delivery_time: deliveryTime,
-          portfolio_urls: portfolioUrls,
-          timezone,
-        });
+        .update(profilePayload)
+        .eq("id", user.id)
+        .select("id");
 
-      if (profileErr) throw profileErr;
+      if (updateErr) throw updateErr;
+
+      if (!updatedRows || updatedRows.length === 0) {
+        const { error: insertErr } = await supabase
+          .from("photographer_profiles")
+          .insert({ id: user.id, ...profilePayload });
+        if (insertErr) throw insertErr;
+      }
 
       // Get photographer profile name and notify admin
       const { data: pData } = await supabase.from("profiles").select("full_name").eq("id", user.id).maybeSingle();
@@ -183,7 +210,13 @@ export default function PhotographerOnboarding() {
 
       router.push("/photographer/dashboard");
     } catch (err: any) {
-      setError(err.message || "Failed to save. Please try again.");
+      setError(
+        toFriendlyError(
+          err,
+          "We couldn't save your profile right now. Please try again or contact hi@booksphot.com.",
+          "photographer_onboarding"
+        )
+      );
     } finally {
       setSaving(false);
     }

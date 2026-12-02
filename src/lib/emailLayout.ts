@@ -1,6 +1,18 @@
 import { BRAND } from "@/lib/brand";
 
 /**
+ * Escape user-controlled values before interpolating them into HTML email bodies.
+ */
+export function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
  * Wraps email body content in the branded SPHOT shell:
  *  - black header bar with the centered logo
  *  - white content card (centered, designed)

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabaseServer";
 import { sendEmailTo } from "@/lib/notify";
+import { escapeHtml } from "@/lib/emailLayout";
 
 // How recently the recipient must have had the chat open to count as
 // "actively chatting" (their read marker is refreshed on every incoming
@@ -81,7 +82,7 @@ export async function POST(req: NextRequest) {
     const text = `${senderName} sent you a new message about your booking.\n\nOpen the chat to reply: ${chatUrl}\n\n— SPHOT`;
     const html = `
       <h2>You have a new message</h2>
-      <p><strong>${senderName}</strong> sent you a message about your booking.</p>
+      <p><strong>${escapeHtml(senderName)}</strong> sent you a message about your booking.</p>
       <p><a href="${chatUrl}" style="display:inline-block;padding:10px 18px;background:#000;color:#fff;border-radius:10px;text-decoration:none;font-weight:bold;">Open the chat</a></p>
       <p style="color:#888;font-size:12px;">You won't get another email about this conversation for a while — new messages show up in the chat.</p>
       <hr/>
